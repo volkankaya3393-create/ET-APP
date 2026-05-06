@@ -1,0 +1,309 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+void main() {
+  runApp(const MyApp());
+}
+
+// ================= APP =================
+
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Elektro Aufmaß',
+      theme: ThemeData.dark(),
+      home: const ProjektListeScreen(),
+    );
+  }
+}
+
+// ================= MODEL =================
+
+class Projekt {
+  String name;
+  List<Raum> raeume;
+
+  Projekt(this.name) : raeume = [];
+
+  double get gesamtKosten =>
+      raeume.fold(0, (sum, r) => sum + r.kosten);
+}
+
+class Raum {
+  String name;
+  int steckdosen;
+  int schalter;
+  bool altbau;
+
+  Raum(this.name,
+      {this.steckdosen = 0, this.schalter = 0, this.altbau = true});
+
+  int get kabel =>
+      steckdosen * 6 + schalter * 5;
+
+  int get rohr =>
+      (kabel * (altbau ? 1.4 : 1.2)).round();
+
+  double get kosten =>
+      steckdosen * 12 +
+      schalter * 10 +
+      kabel * 1.5 +
+      rohr * 1.2;
+}
+
+// ================= PROJEKTLISTE =================
+
+class ProjektListeScreen extends StatefulWidget {
+  const ProjektListeScreen({super.key});
+
+  @override
+  State<ProjektListeScreen> createState() =>
+      _ProjektListeScreenState();
+}
+
+class _ProjektListeScreenState extends State<ProjektListeScreen> {
+  List<Projekt> projekte = [];
+
+  void addProjekt() {
+    final controller = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text("Neues Projekt"),
+        content: TextField(
+          controller: controller,
+          decoration: const InputDecoration(
+              hintText: "z.B. Wohnung Mustermann"),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              if (controller.text.isNotEmpty) {
+                setState(() {
+                  projekte.add(Projekt(controller.text));
+                });
+              }
+              Navigator.pop(context);
+            },
+            child: const Text("Speichern"),
+          )
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text("Projekte")),
+      floatingActionButton: FloatingActionButton(
+        onPressed: addProjekt,
+        child: const Icon(Icons.add),
+      ),
+      body: ListView.builder(
+        itemCount: projekte.length,
+        itemBuilder: (_, i) {
+          final p = projekte[i];
+          return Card(
+            child: ListTile(
+              title: Text(p.name),
+              subtitle:
+                  Text("Kosten: ~${p.gesamtKosten.round()} €"),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ProjektScreen(projekt: p),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ================= PROJEKT =================
+
+class ProjektScreen extends StatefulWidget {
+  final Projekt projekt;
+
+  const ProjektScreen({super.key, required this.projekt});
+
+  @override
+  State<ProjektScreen> createState() => _ProjektScreenState();
+}
+
+class _ProjektScreenState extends State<ProjektScreen> {
+  void addRaum() {
+    final controller = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text("Raum hinzufügen"),
+        content: TextField(
+          controller: controller,
+          decoration:
+              const InputDecoration(hintText: "z.B. Wohnzimmer"),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              if (controller.text.isNotEmpty) {
+                setState(() {
+                  widget.projekt.raeume
+                      .add(Raum(controller.text));
+                });
+              }
+              Navigator.pop(context);
+            },
+            child: const Text("Speichern"),
+          )
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.projekt.name)),
+      floatingActionButton: FloatingActionButton(
+        onPressed: addRaum,
+        child: const Icon(Icons.add),
+      ),
+      body: ListView.builder(
+        itemCount: widget.projekt.raeume.length,
+        itemBuilder: (_, i) {
+          final r = widget.projekt.raeume[i];
+          return Card(
+            child: ListTile(
+              title: Text(r.name),
+              subtitle:
+                  Text("~${r.kosten.round()} €"),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => RaumScreen(raum: r),
+                ),
+              ).then((_) => setState(() {})),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ================= RAUM =================
+
+class RaumScreen extends StatefulWidget {
+  final Raum raum;
+
+  const RaumScreen({super.key, required this.raum});
+
+  @override
+  State<RaumScreen> createState() => _RaumScreenState();
+}
+
+class _RaumScreenState extends State<RaumScreen> {
+  File? image;
+
+  Future pickImage() async {
+    final picked =
+        await ImagePicker().pickImage(source: ImageSource.camera);
+
+    if (picked == null) return;
+
+    setState(() {
+      image = File(picked.path);
+    });
+
+    // 👉 Dummy KI
+    widget.raum.steckdosen = 4;
+    widget.raum.schalter = 2;
+  }
+
+  Widget counter(String label, int value, Function(int) onChanged) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(fontSize: 18)),
+        Row(
+          children: [
+            IconButton(
+              onPressed: () => onChanged(value - 1),
+              icon: const Icon(Icons.remove, size: 30),
+            ),
+            Text("$value", style: const TextStyle(fontSize: 20)),
+            IconButton(
+              onPressed: () => onChanged(value + 1),
+              icon: const Icon(Icons.add, size: 30),
+            ),
+          ],
+        )
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.raum;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(r.name)),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            ElevatedButton(
+              onPressed: pickImage,
+              child: const Text("📸 Foto aufnehmen"),
+            ),
+
+            if (image != null)
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Image.file(image!, height: 150),
+              ),
+
+            const SizedBox(height: 20),
+
+            counter("Steckdosen", r.steckdosen,
+                (v) => setState(() => r.steckdosen = v < 0 ? 0 : v)),
+
+            counter("Schalter", r.schalter,
+                (v) => setState(() => r.schalter = v < 0 ? 0 : v)),
+
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text("Altbau", style: TextStyle(fontSize: 18)),
+                Switch(
+                  value: r.altbau,
+                  onChanged: (v) => setState(() => r.altbau = v),
+                )
+              ],
+            ),
+
+            const Divider(),
+
+            Text("📏 Kabel: ~${r.kabel} m",
+                style: const TextStyle(fontSize: 18)),
+            Text("🟡 Verrohrung: ~${r.rohr} m",
+                style: const TextStyle(fontSize: 18)),
+            Text("💶 Kosten: ~${r.kosten.round()} €",
+                style: const TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.bold)),
+          ],
+        ),
+      ),
+    );
+  }
+}
